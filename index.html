@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lista de precios</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#245fba">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#20252b;background:#f3f5f7}
+*{box-sizing:border-box}body{margin:0;padding:20px}.app{max-width:1000px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+h1{font-size:1.65rem;margin:0} .sub{color:#65717d;margin:5px 0 0}
+.panel{background:white;border:1px solid #e0e5ea;border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 2px 8px #17212b08}
+.formgrid{display:grid;grid-template-columns:2fr 1fr 1fr 1.2fr auto;gap:10px;align-items:end}
+label{display:block;font-size:.84rem;color:#5c6670;margin-bottom:5px}
+input,select,button{font:inherit;border-radius:9px;border:1px solid #d4dbe2;padding:10px;background:white;color:inherit;min-width:0}
+input:focus,select:focus{outline:2px solid #b6d7ff;border-color:#5b9ce3}
+button{cursor:pointer;font-weight:600}button.primary{background:#245fba;color:white;border-color:#245fba}button:hover{filter:brightness(.97)}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.toolbar input{flex:1;min-width:180px}.toolbar select{min-width:170px}
+.stats{color:#6b7580;font-size:.9rem;margin:10px 0 0}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:12px 10px;border-bottom:1px solid #edf0f3}th{font-size:.82rem;color:#65717d;font-weight:600}td.price{font-weight:700;white-space:nowrap}td.actions{white-space:nowrap;text-align:right}td.actions button{padding:7px 9px;font-size:.85rem;margin-left:5px}
+.empty{text-align:center;color:#78838e;padding:32px 10px}
+.small{font-size:.85rem;color:#697581}
+@media(max-width:720px){
+ body{padding:10px}.app{width:100%}header{align-items:flex-start}h1{font-size:1.4rem}
+ .formgrid{grid-template-columns:1fr 1fr;gap:9px}.formgrid .wide{grid-column:1/-1}.formgrid button{grid-column:1/-1;width:100%}
+ .panel{padding:13px;border-radius:12px}.toolbar{gap:8px}.toolbar input{min-width:100%;width:100%}.toolbar select{flex:1;min-width:0}.toolbar button{font-size:.88rem}
+ .tablewrap{overflow:visible}table{min-width:0;width:100%}thead{display:none}
+ tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:12px 0;border-bottom:1px solid #e9edf1}
+ tbody td{border:0;padding:0;min-width:0}tbody td:first-child{font-weight:650;overflow-wrap:anywhere}
+ tbody td.price{grid-column:2;grid-row:1;font-size:1.02rem;white-space:nowrap}
+ tbody td:nth-child(3){grid-column:1;grid-row:2;font-size:.82rem;color:#697581}
+ tbody td:nth-child(4){display:none}
+ tbody td.actions{grid-column:1/-1;grid-row:3;text-align:left;padding-top:7px}
+ tbody td.actions button{margin:0 6px 0 0}
+}
+</style>
+</head>
+<body>
+<div class="app">
+<header><div><h1>Lista de precios</h1><p class="sub">Tu catálogo de productos, simple y fácil de actualizar.</p></div>
+<div class="toolbar"><button id="exportBtn">Exportar CSV</button><button id="importBtn">Importar CSV</button><input id="fileInput" type="file" accept=".csv,text/csv" hidden></div></header>
+<section class="panel">
+<form id="productForm">
+<div class="formgrid">
+<div class="wide"><label for="name">Producto</label><input id="name" placeholder="Ej. Galletitas" required maxlength="120"></div>
+<div><label for="price">Precio ($)</label><input id="price" type="number" min="0" step="0.01" placeholder="0,00" required></div>
+<div><label for="category">Categoría</label><input id="category" placeholder="Ej. Almacén" maxlength="80"></div>
+<div><label for="code">Código (opcional)</label><input id="code" placeholder="Ej. 001" maxlength="50"></div>
+<button class="primary" id="saveBtn" type="submit">Agregar producto</button>
+</div>
+<p class="small" id="formHint">Los productos se guardan en este dispositivo y navegador.</p>
+</form>
+</section>
+<section class="panel">
+<div class="toolbar">
+<input id="search" placeholder="Buscar por producto, categoría o código…" aria-label="Buscar productos">
+<select id="sort" aria-label="Ordenar productos">
+<option value="name">Ordenar: nombre A–Z</option><option value="nameDesc">Nombre Z–A</option>
+<option value="priceAsc">Precio: menor a mayor</option><option value="priceDesc">Precio: mayor a menor</option>
+<option value="category">Categoría A–Z</option><option value="recent">Últimos agregados</option>
+</select>
+<button id="clearSearch">Limpiar búsqueda</button>
+</div>
+<p class="stats" id="stats"></p>
+<div class="tablewrap"><table><thead><tr><th>Producto</th><th>Precio</th><th>Categoría</th><th>Código</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="empty" class="empty" hidden>No hay productos todavía. Agregá el primero arriba.</div>
+</section>
+<p class="small">Consejo: usá “Exportar CSV” para guardar una copia de respaldo o abrir la lista en Excel.</p>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const KEY='listaPrecios_v1';
+let products=[];
+let editing=null;
+try{products=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(products))products=[];}catch(e){products=[];}
+const money=n=>new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:2}).format(n);
+function persist(){localStorage.setItem(KEY,JSON.stringify(products));render();}
+function resetForm(){editing=null;$('productForm').reset();$('saveBtn').textContent='Agregar producto';$('formHint').textContent='Los productos se guardan en este dispositivo y navegador.';}
+$('productForm').addEventListener('submit',e=>{
+ e.preventDefault();const name=$('name').value.trim(),price=Number($('price').value);
+ if(!name||!Number.isFinite(price)||price<0)return;
+ const item={id:editing||((crypto.randomUUID&&crypto.randomUUID())||String(Date.now()+Math.random())),name,price,category:$('category').value.trim(),code:$('code').value.trim(),updated:Date.now()};
+ if(editing){products=products.map(p=>p.id===editing?item:p);}else products.push(item);
+ persist();resetForm();
+});
+function editProduct(id){const p=products.find(x=>x.id===id);if(!p)return;editing=id;$('name').value=p.name;$('price').value=p.price;$('category').value=p.category||'';$('code').value=p.code||'';$('saveBtn').textContent='Guardar cambios';$('formHint').textContent='Editando producto. Guardá los cambios o cancelá.';window.scrollTo({top:0,behavior:'smooth'});}
+function deleteProduct(id){const p=products.find(x=>x.id===id);if(!p)return;if(confirm(`¿Eliminar "${p.name}" de la lista?`)){products=products.filter(x=>x.id!==id);persist();if(editing===id)resetForm();}}
+function render(){
+ const q=$('search').value.trim().toLocaleLowerCase('es-AR'),sort=$('sort').value;
+ let list=products.filter(p=>[p.name,p.category,p.code].some(v=>(v||'').toLocaleLowerCase('es-AR').includes(q)));
+ list.sort((a,b)=>{switch(sort){case'nameDesc':return b.name.localeCompare(a.name,'es');case'priceAsc':return a.price-b.price;case'priceDesc':return b.price-a.price;case'category':return (a.category||'').localeCompare(b.category||'','es')||a.name.localeCompare(b.name,'es');case'recent':return (b.updated||0)-(a.updated||0);default:return a.name.localeCompare(b.name,'es');}});
+ $('rows').innerHTML='';$('empty').hidden=list.length>0;
+ $('stats').textContent=`${list.length} producto${list.length===1?'':'s'} mostrado${list.length===1?'':'s'} · ${products.length} en total`;
+ for(const p of list){const tr=document.createElement('tr');
+  const name=document.createElement('td');name.textContent=p.name;tr.appendChild(name);
+  const price=document.createElement('td');price.className='price';price.textContent=money(p.price);tr.appendChild(price);
+  for(const val of [p.category||'—',p.code||'—']){const td=document.createElement('td');td.textContent=val;tr.appendChild(td);}
+  const actions=document.createElement('td');actions.className='actions';
+  const ed=document.createElement('button');ed.textContent='Editar';ed.addEventListener('click',()=>editProduct(p.id));
+  const del=document.createElement('button');del.textContent='Eliminar';del.addEventListener('click',()=>deleteProduct(p.id));
+  actions.append(ed,del);tr.appendChild(actions);$('rows').appendChild(tr);
+ }
+}
+$('search').addEventListener('input',render);$('sort').addEventListener('change',render);
+$('clearSearch').addEventListener('click',()=>{$('search').value='';render();$('search').focus();});
+function csvEscape(v){return '"'+String(v??'').replace(/"/g,'""')+'"';}
+$('exportBtn').addEventListener('click',()=>{
+ const lines=[['Producto','Precio','Categoría','Código'],...products.map(p=>[p.name,p.price,p.category,p.code])].map(r=>r.map(csvEscape).join(';')).join('\r\n');
+ const blob=new Blob(['\uFEFF'+lines],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='lista-de-precios.csv';a.click();URL.revokeObjectURL(url);
+});
+$('importBtn').addEventListener('click',()=>$('fileInput').click());
+$('fileInput').addEventListener('change',async e=>{
+ const file=e.target.files[0];if(!file)return;const text=await file.text();
+ const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(Boolean);
+ const parse=line=>{let out=[],cur='',quoted=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'&&line[i+1]==='"'&&quoted){cur+='"';i++;}else if(c==='"')quoted=!quoted;else if(c===';'&&!quoted){out.push(cur);cur='';}else cur+=c;}out.push(cur);return out;};
+ const data=lines.slice(1).map(parse).filter(r=>r[0]?.trim()&&Number.isFinite(Number(r[1]))).map(r=>({id:(crypto.randomUUID&&crypto.randomUUID())||String(Date.now()+Math.random()),name:r[0].trim(),price:Number(r[1]),category:r[2]||'',code:r[3]||'',updated:Date.now()}));
+ if(data.length){if(confirm(`Se encontraron ${data.length} productos. ¿Agregar a la lista actual?`)){products.push(...data);persist();}}
+ else alert('No se encontraron productos válidos. Revisá que el CSV tenga las columnas Producto, Precio, Categoría y Código.');
+ e.target.value='';
+});
+render();
+</script>
+<script>
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(console.error));
+}
+</script>
+</body>
+</html>
